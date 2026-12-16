@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.venv/
+walkthrough-frames/
+walkthrough.html
+walkthrough-preview.png

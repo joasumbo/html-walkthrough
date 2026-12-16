@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>__WALKTHROUGH_TITLE__</title>
+<style>
+  :root {
+    --bg: #111214;
+    --panel: #1a1b1f;
+    --panel-2: #23252a;
+    --line: #2e3036;
+    --text: #ececef;
+    --muted: #9b9da6;
+    --accent: #8ab4ff;
+    --accent-soft: rgba(138, 180, 255, 0.28);
+    --radius: 12px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  .top {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    max-width: 1600px; margin: 0 auto; padding: 18px 24px 12px;
+  }
+  .title { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: 0.01em; }
+  .counter { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .body {
+    display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px;
+    max-width: 1600px; margin: 0 auto; padding: 0 24px 24px;
+  }
+  .player { min-width: 0; display: flex; flex-direction: column; align-items: center; }
+  .stage {
+    position: relative; overflow: hidden; width: 100%;
+    max-width: calc((100vh - 230px) * var(--ratio));
+    aspect-ratio: var(--ratio);
+    background: #000; border-radius: var(--radius);
+    box-shadow: 0 0 0 1px var(--line), 0 18px 50px rgba(0, 0, 0, 0.45);
+    cursor: pointer;
+  }
+  .layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+  .screen { display: block; width: 100%; height: 100%; }
+  .cursor {
+    position: absolute; left: 0; top: 0; width: 22px; height: 30px;
+    transform-origin: 0 0; pointer-events: none; opacity: 0;
+    filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  }
+  .ripple {
+    position: absolute; left: 0; top: 0; width: 46px; height: 46px; margin: -23px 0 0 -23px;
+    border-radius: 50%; border: 2px solid var(--accent); background: var(--accent-soft);
+    opacity: 0; pointer-events: none;
+  }
+  .typing {
+    position: absolute; display: none; align-items: center; overflow: hidden; white-space: pre;
+    padding: 0 10px; border-radius: 6px; background: #fff; color: #16171a;
+    box-shadow: 0 0 0 2px var(--accent), 0 4px 14px rgba(0, 0, 0, 0.18);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+  }
+  .typing .caret {
+    display: inline-block; width: 1.5px; height: 1.1em; margin-left: 1px; background: #16171a;
+    animation: blink 1s steps(1) infinite;
+  }
+  @keyframes blink { 50% { opacity: 0; } }
+  .keycap {
+    position: absolute; display: none; padding: 4px 12px; border-radius: 7px;
+    background: rgba(20, 21, 24, 0.92); color: #fff; font-size: 15px; font-weight: 600;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18), 0 6px 18px rgba(0, 0, 0, 0.35);
+    transform: translate(-50%, 0); white-space: nowrap;
+  }
+  .bigplay {
+    position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px;
+    display: flex; align-items: center; justify-content: center; border: 0; border-radius: 50%;
+    background: rgba(17, 18, 20, 0.72); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+    opacity: 0; transition: opacity 0.2s ease; pointer-events: none; cursor: pointer;
+  }
+  .stage.paused .bigplay { opacity: 1; pointer-events: auto; }
+  .bigplay svg { width: 30px; height: 30px; fill: #fff; margin-left: 4px; }
+  .stage.ended .bigplay svg { margin-left: 0; }
+  .loading {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--muted); font-size: 14px; background: var(--bg);
+  }
+  .caption {
+    width: 100%; max-width: calc((100vh - 230px) * var(--ratio));
+    min-height: 64px; margin-top: 14px; padding: 12px 18px;
+    background: var(--panel); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line);
+  }
+  .caption p { margin: 0; font-size: 16px; line-height: 1.55; }
+  .caption p.enter { animation: rise 0.45s ease both; }
+  .caption p.empty { color: var(--muted); }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .controls {
+    display: flex; align-items: center; gap: 6px; width: 100%;
+    max-width: calc((100vh - 230px) * var(--ratio)); margin-top: 10px;
+  }
+  .icon-btn {
+    display: inline-flex; align-items: center; justify-content: center; flex: none;
+    width: 36px; height: 36px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  }
+  .icon-btn:hover { background: var(--panel-2); }
+  .icon-btn:focus-visible, .bar:focus-visible, .chapter:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .icon-btn svg { width: 18px; height: 18px; fill: currentColor; }
+  .bar { position: relative; flex: 1; height: 28px; margin: 0 8px; cursor: pointer; touch-action: none; }
+  .track, .fill { position: absolute; left: 0; top: 12px; height: 4px; border-radius: 2px; }
+  .track { right: 0; background: var(--panel-2); }
+  .fill { width: 0; background: var(--accent); }
+  .tick { position: absolute; top: 12px; width: 2px; height: 4px; background: var(--bg); }
+  .knob {
+    position: absolute; top: 8px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); transform: scale(0); transition: transform 0.15s ease;
+  }
+  .bar:hover .knob, .bar.dragging .knob, .bar:focus-visible .knob { transform: scale(1); }
+  .time { flex: none; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .chapters {
+    align-self: start; max-height: calc(100vh - 90px); overflow: auto;
+    background: var(--panel); border-radius: var(--radius); box-shadow: 0 0 0 1px var(--line); padding: 8px;
+  }
+  .chapters h2 {
+    margin: 6px 10px 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted);
+  }
+  .chapters ol { list-style: none; margin: 0; padding: 0; }
+  .chapter {
+    display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; gap: 8px; align-items: baseline;
+    width: 100%; padding: 8px 10px; border: 0; border-radius: 8px; background: transparent;
+    text-align: left; cursor: pointer; color: var(--muted);
+  }
+  .chapter:hover { background: var(--panel-2); color: var(--text); }
+  .chapter.active { background: var(--panel-2); color: var(--text); }
+  .chapter.active .num { color: var(--accent); }
+  .chapter .num, .chapter .at { font-size: 12px; font-variant-numeric: tabular-nums; }
+  .chapter .label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  .hint { max-width: 1600px; margin: 0 auto; padding: 0 24px 20px; color: var(--muted); font-size: 12px; }
+  kbd {
+    font: inherit; padding: 1px 6px; border-radius: 4px; background: var(--panel-2);
+    box-shadow: inset 0 -1px 0 var(--line);
+  }
+  @media (max-width: 960px) {
+    .body { grid-template-columns: minmax(0, 1fr); }
+    .chapters { max-height: none; }
+    .stage, .caption, .controls { max-width: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <h1 class="title" id="title"></h1>
+  <span class="counter" id="counter"></span>
+</header>
+<main class="body">
+  <section class="player" aria-label="Walkthrough player">
+    <div class="stage paused" id="stage">
+      <div class="layer" id="layer">
+        <canvas class="screen" id="screen"></canvas>
+        <div class="typing" id="typing"><span id="typed"></span><span class="caret"></span></div>
+        <div class="keycap" id="keycap"></div>
+        <div class="ripple" id="ripple"></div>
+        <svg class="cursor" id="cursor" viewBox="0 0 22 30" aria-hidden="true">
+          <path d="M2 2 L2 23 L7.5 17.8 L11.3 26.6 L15 25 L11.3 16.4 L18.6 16.4 Z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <button class="bigplay" id="bigplay" type="button" aria-label="Play"></button>
+      <div class="loading" id="loading">Loading frames</div>
+    </div>
+    <div class="caption" aria-live="polite"><p id="caption-text"></p></div>
+    <div class="controls">
+      <button class="icon-btn" id="prev" type="button" aria-label="Previous step" title="Previous step (Left arrow)">
+        <svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9.5 12z"/></svg>
+      </button>
+      <button class="icon-btn" id="play" type="button" aria-label="Play" title="Play or pause (Space)"></button>
+      <button class="icon-btn" id="next" type="button" aria-label="Next step" title="Next step (Right arrow)">
+        <svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l10.5-7z"/></svg>
+      </button>
+      <div class="bar" id="bar" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+        <div class="track"></div>
+        <div class="fill" id="fill"></div>
+        <div id="ticks"></div>
+        <div class="knob" id="knob"></div>
+      </div>
+      <span class="time" id="time">0:00 / 0:00</span>
+    </div>
+  </section>
+  <aside class="chapters" aria-label="Chapters">
+    <h2 id="chapters-heading">Chapters</h2>
+    <ol id="chapter-list"></ol>
+  </aside>
+</main>
+<p class="hint"><kbd>Space</kbd> play or pause, <kbd>Left</kbd> and <kbd>Right</kbd> move between steps, <kbd>Home</kbd> starts over.</p>
+<script type="application/json" id="walkthrough-data">__WALKTHROUGH_DATA__</script>
+<script>
+(function () {
+  "use strict";
+
+  var data = JSON.parse(document.getElementById("walkthrough-data").textContent);
+  var W = data.viewport.width;
+  var H = data.viewport.height;
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  // Durations in milliseconds. Reading time grows with the caption so long captions stay readable.
+  var TIMING = { fade: 400, move: 850, click: 520, hover: 450, key: 800, swap: 450, settle: 700,
+                 charMs: 60, maxTyping: 2600, zoomOut: 700, firstFade: 500 };
+  // Actions whose element box the cursor and camera move to. A scroll step points at the area it
+  // brought into view, so the caption and the focus agree.
+  var FOCUS_ACTIONS = { click: 1, fill: 1, hover: 1, select: 1, press: 1, scroll: 1 };
+  // Zoom stays gentle: every bit of it hides the edges of the screen the reviewer is judging.
+  // Elements wider or taller than `upTo` of the screen get none: there the zoom would only crop.
+  var ZOOM = { scale: 1.1, upTo: 0.45, margin: 0.06 };
+  var ICONS = {
+    play: '<svg viewBox="0 0 24 24"><path d="M7 4.5v15l12.5-7.5z"/></svg>',
+    pause: '<svg viewBox="0 0 24 24"><path d="M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z"/></svg>',
+    replay: '<svg viewBox="0 0 24 24"><path d="M12 5V2L7 6.5 12 11V8a5 5 0 1 1-5 5H5a7 7 0 1 0 7-8z"/></svg>'
+  };
+
+  var el = function (id) { return document.getElementById(id); };
+  var stage = el("stage"), layer = el("layer"), canvas = el("screen"), ctx = canvas.getContext("2d");
+  var cursorEl = el("cursor"), rippleEl = el("ripple"), typingEl = el("typing"), typedEl = el("typed");
+  var keycapEl = el("keycap"), captionEl = el("caption-text"), counterEl = el("counter");
+  var playBtn = el("play"), bigPlay = el("bigplay"), bar = el("bar"), fillEl = el("fill"), knobEl = el("knob");
+  var timeEl = el("time"), chapterList = el("chapter-list");
+
+  function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
+  function lerp(a, b, k) { return a + (b - a) * k; }
+  function easeInOutCubic(k) { return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; }
+  function easeInOutSine(k) { return -(Math.cos(Math.PI * k) - 1) / 2; }
+  function easeOutCubic(k) { return 1 - Math.pow(1 - k, 3); }
+  function progress(local, start, dur) { return dur > 0 ? clamp01((local - start) / dur) : (local >= start ? 1 : 0); }
+
+  function readingTime(text) {
+    if (!text) { return 1600; }
+    var words = text.trim().split(/\s+/).length;
+    return Math.min(11000, Math.max(2400, 1100 + words * 320));
+  }
+
+  function formatTime(ms) {
+    var s = Math.round(ms / 1000);
+    return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+
+  function clampBox(box) {
+    if (!box) { return null; }
+    var x = Math.max(0, box.x), y = Math.max(0, box.y);
+    var r = Math.min(W, box.x + box.width), b = Math.min(H, box.y + box.height);
+    if (r <= x || b <= y) { return null; }
+    return { x: x, y: y, width: r - x, height: b - y };
+  }
+
+  // Offset on one axis that centers the box, then keeps it (with its margin) on screen, then keeps
+  // the image covering the stage. The last clamp wins, so the frame never shows past the screenshot.
+  function cameraOffset(size, s, start, length, margin) {
+    var t = size / 2 - s * (start + length / 2);
+    t = Math.min(t, size - margin - s * (start + length));
+    t = Math.max(t, margin - s * start);
+    return Math.min(0, Math.max(size * (1 - s), t));
+  }
+
+  // The camera maps a screenshot point p to t + s * p on the stage.
+  function cameraFor(box) {
+    var rest = { s: 1, tx: 0, ty: 0 };
+    box = clampBox(box);
+    if (!box || reduceMotion) { return rest; }
+    var rel = Math.max(box.width / W, box.height / H);
+    var mx = W * ZOOM.margin, my = H * ZOOM.margin;
+    var s = rel < ZOOM.upTo ? ZOOM.scale : 1;
+    // A large element would be cut by the zoom, so the zoom shrinks until it fits with its margin.
+    s = Math.min(s, (W - 2 * mx) / box.width, (H - 2 * my) / box.height);
+    if (s <= 1.005) { return rest; }
+    return { s: s, tx: cameraOffset(W, s, box.x, box.width, mx), ty: cameraOffset(H, s, box.y, box.height, my) };
+  }
+
+  function displayValue(step) {
+    var value = step.value || "";
+    return step.secret ? value.replace(/./g, "•") : value;
+  }
+
+  // Every animation is a pure function of the playhead, which makes pause, seek and stepping exact.
+  function buildTimeline(steps) {
+    var segments = [];
+    var start = 0, prevAfter = null;
+    var cursor = { x: W / 2, y: H / 2 }, zoom = cameraFor(null), cursorShown = false;
+    steps.forEach(function (step, index) {
+      var box = clampBox(step.box);
+      var hasBox = !!box && !!FOCUS_ACTIONS[step.action];
+      // The box of a scroll step belongs to the scrolled frame, so the page moves before the cursor does.
+      var focusAfterSwap = step.action === "scroll";
+      var before = step.before || prevAfter || step.after;
+      var fadeIn = prevAfter === null ? TIMING.firstFade : (before !== prevAfter ? TIMING.fade : 0);
+      var cursorTo = hasBox ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : cursor;
+      var zoomTo = cameraFor(hasBox ? box : null);
+      var moveDur = hasBox ? TIMING.move : 0;
+      var swapDur = step.after !== before ? TIMING.swap : 0;
+      var moveStart = focusAfterSwap ? fadeIn + swapDur : fadeIn;
+      var actStart = moveStart + moveDur;
+      var typing = 0, actDur = 0;
+      if (step.action === "fill") {
+        typing = Math.min(TIMING.maxTyping, Math.max(300, displayValue(step).length * TIMING.charMs));
+        actDur = typing + 250;
+      } else if (step.action === "click" || step.action === "select") {
+        actDur = TIMING.click;
+      } else if (step.action === "hover") {
+        actDur = TIMING.hover;
+      } else if (step.action === "press") {
+        actDur = TIMING.key;
+      }
+      var swapStart = focusAfterSwap ? fadeIn : actStart + actDur;
+      var zoomStart = hasBox ? moveStart : 0, zoomDur = hasBox ? moveDur : TIMING.zoomOut;
+      var duration = Math.max(Math.max(swapStart + swapDur, actStart + actDur) + TIMING.settle,
+                              readingTime(step.caption));
+      segments.push({
+        index: index, step: step, start: start, duration: duration, box: hasBox ? box : null,
+        fromImg: prevAfter, before: before, after: step.after, fadeIn: fadeIn,
+        moveStart: moveStart, moveDur: moveDur, actStart: actStart, actDur: actDur, typing: typing,
+        swapStart: swapStart, swapDur: swapDur, zoomStart: zoomStart, zoomDur: zoomDur,
+        cursorFrom: cursor, cursorTo: cursorTo, zoomFrom: zoom, zoomTo: zoomTo,
+        cursorShownAtStart: cursorShown, pageChanges: swapDur > 0 || fadeIn > 0
+      });
+      // A cursor left over a page that scrolled or navigated points at nothing, so it hides until the next target.
+      cursorShown = hasBox || (cursorShown && !(swapDur > 0 || fadeIn > 0));
+      start += duration;
+      prevAfter = step.after;
+      cursor = cursorTo;
+      zoom = zoomTo;
+    });
+    return { segments: segments, total: start };
+  }
+
+  function buildChapters(steps, segments) {
+    var named = steps.some(function (s) { return s.chapter; });
+    var entries = [];
+    steps.forEach(function (step, i) {
+      if (named) {
+        var previous = i > 0 ? steps[i - 1].chapter : undefined;
+        if (i === 0 || (step.chapter && step.chapter !== previous)) {
+          entries.push({ step: i, label: step.chapter || step.caption || "Start" });
+        }
+      } else {
+        entries.push({ step: i, label: step.caption || (step.action + " step") });
+      }
+    });
+    entries.forEach(function (entry, n) {
+      entry.end = n + 1 < entries.length ? entries[n + 1].step : steps.length;
+      entry.at = segments[entry.step].start;
+    });
+    return { entries: entries, named: named };
+  }
+
+  var timeline = buildTimeline(data.steps);
+  var segments = timeline.segments, total = timeline.total;
+  var chapters = buildChapters(data.steps, segments);
+  var images = {};
+  var playhead = 0, playing = false, lastTick = null, currentIndex = -1, chapterButtons = [];
+  var drawn = { a: undefined, b: undefined, mix: -1 };
+
+  function segmentAt(t) {
+    for (var i = segments.length - 1; i >= 0; i--) {
+      if (t >= segments[i].start) { return i; }
+    }
+    return 0;
+  }
+
+  function drawScreen(a, b, mix) {
+    var rounded = Math.round(mix * 100) / 100;
+    if (drawn.a === a && drawn.b === b && drawn.mix === rounded) { return; }
+    drawn = { a: a, b: b, mix: rounded };
+    ctx.globalAlpha = 1;
+    if (a && images[a]) {
+      ctx.drawImage(images[a], 0, 0, canvas.width, canvas.height);
+    } else {
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    if (b && images[b] && rounded > 0) {
+      ctx.globalAlpha = rounded;
+      ctx.drawImage(images[b], 0, 0, canvas.width, canvas.height);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  function renderScreen(seg, local) {
+    if (local < seg.fadeIn) {
+      drawScreen(seg.fromImg, seg.before, easeInOutSine(local / seg.fadeIn));
+    } else if (seg.swapDur > 0 && local >= seg.swapStart) {
+      var k = progress(local, seg.swapStart, seg.swapDur);
+      if (k >= 1) { drawScreen(seg.after, null, 0); } else { drawScreen(seg.before, seg.after, easeInOutSine(k)); }
+    } else {
+      drawScreen(seg.before, null, 0);
+    }
+  }
+
+  function renderCamera(seg, local) {
+    var fit = stage.clientWidth / W;
+    var k = easeInOutSine(progress(local, seg.zoomStart, seg.zoomDur));
+    var s = lerp(seg.zoomFrom.s, seg.zoomTo.s, k);
+    // Interpolating s and the offsets linearly stays inside the image: the edge limits are linear in s.
+    var tx = lerp(seg.zoomFrom.tx, seg.zoomTo.tx, k), ty = lerp(seg.zoomFrom.ty, seg.zoomTo.ty, k);
+    layer.style.transform = "scale(" + fit + ") translate(" + tx + "px," + ty + "px) scale(" + s + ")";
+    return s;
+  }
+
+  function renderCursor(seg, local, scale) {
+    var k = easeInOutCubic(progress(local, seg.moveStart, seg.moveDur));
+    var x = lerp(seg.cursorFrom.x, seg.cursorTo.x, k), y = lerp(seg.cursorFrom.y, seg.cursorTo.y, k);
+    var opacity;
+    if (seg.box) {
+      opacity = seg.cursorShownAtStart ? 1 : progress(local, seg.moveStart, 250);
+    } else if (!seg.cursorShownAtStart) {
+      opacity = 0;
+    } else if (seg.pageChanges) {
+      opacity = seg.fadeIn > 0 ? 1 - progress(local, 0, seg.fadeIn) : 1 - progress(local, seg.swapStart, seg.swapDur);
+    } else {
+      opacity = 1;
+    }
+    var press = 1;
+    var isClick = seg.step.action === "click" || seg.step.action === "select" || seg.step.action === "fill";
+    if (seg.box && isClick) {
+      var p = progress(local, seg.actStart, 220);
+      if (p > 0 && p < 1) { press = 1 - 0.18 * Math.sin(p * Math.PI); }
+    }
+    cursorEl.style.opacity = opacity;
+    cursorEl.style.transform = "translate(" + x + "px," + y + "px) scale(" + (press * 1.05 / scale) + ")";
+
+    var r = progress(local, seg.actStart, TIMING.click);
+    if (seg.box && isClick && r > 0 && r < 1) {
+      rippleEl.style.opacity = String(0.9 * (1 - r));
+      rippleEl.style.transform = "translate(" + x + "px," + y + "px) scale(" + ((0.3 + 1.3 * easeOutCubic(r)) / scale) + ")";
+    } else {
+      rippleEl.style.opacity = "0";
+    }
+  }
+
+  function renderTyping(seg, local) {
+    var visible = seg.step.action === "fill" && seg.box && local >= seg.actStart && local < seg.swapStart + seg.swapDur;
+    if (!visible) { typingEl.style.display = "none"; return; }
+    var text = displayValue(seg.step);
+    var count = Math.round(text.length * progress(local, seg.actStart, seg.typing));
+    var box = seg.box;
+    var height = Math.max(26, Math.min(box.height, 56));
+    typingEl.style.display = "flex";
+    typingEl.style.left = box.x + "px";
+    typingEl.style.top = (box.y + (box.height - height) / 2) + "px";
+    typingEl.style.width = Math.max(box.width, 120) + "px";
+    typingEl.style.height = height + "px";
+    typingEl.style.fontSize = Math.max(13, Math.min(18, height * 0.42)) + "px";
+    typingEl.style.opacity = seg.swapDur ? String(1 - progress(local, seg.swapStart, seg.swapDur)) : "1";
+    typedEl.textContent = text.slice(0, count);
+  }
+
+  function renderKeycap(seg, local) {
+    var visible = seg.step.action === "press" && local >= seg.actStart && local < seg.swapStart + seg.swapDur + 300;
+    if (!visible) { keycapEl.style.display = "none"; return; }
+    var anchorX = seg.box ? seg.box.x + seg.box.width / 2 : W / 2;
+    var anchorY = seg.box ? Math.min(H - 60, seg.box.y + seg.box.height + 14) : H - 90;
+    keycapEl.textContent = seg.step.key;
+    keycapEl.style.display = "block";
+    keycapEl.style.left = anchorX + "px";
+    keycapEl.style.top = anchorY + "px";
+    keycapEl.style.opacity = String(Math.min(progress(local, seg.actStart, 150), 1 - progress(local, seg.swapStart + seg.swapDur, 300)));
+  }
+
+  function renderChrome(seg) {
+    if (seg.index !== currentIndex) {
+      currentIndex = seg.index;
+      var caption = seg.step.caption || "";
+      captionEl.className = caption ? "" : "empty";
+      captionEl.textContent = caption || " ";
+      void captionEl.offsetWidth;
+      if (caption) { captionEl.className = "enter"; }
+      counterEl.textContent = "Step " + (seg.index + 1) + " of " + segments.length;
+      chapterButtons.forEach(function (item) {
+        var active = seg.index >= item.entry.step && seg.index < item.entry.end;
+        item.button.classList.toggle("active", active);
+        if (active) { item.button.setAttribute("aria-current", "step"); } else { item.button.removeAttribute("aria-current"); }
+      });
+    }
+    var pct = total ? (playhead / total) * 100 : 0;
+    fillEl.style.width = pct + "%";
+    knobEl.style.left = pct + "%";
+    bar.setAttribute("aria-valuenow", String(Math.round(pct)));
+    timeEl.textContent = formatTime(playhead) + " / " + formatTime(total);
+  }
+
+  function render() {
+    var seg = segments[segmentAt(playhead)];
+    var local = Math.min(playhead - seg.start, seg.duration);
+    renderScreen(seg, local);
+    var scale = renderCamera(seg, local);
+    renderCursor(seg, local, scale);
+    renderTyping(seg, local);
+    renderKeycap(seg, local);
+    renderChrome(seg);
+  }
+
+  function updateButtons() {
+    var ended = !playing && playhead >= total;
+    var icon = playing ? ICONS.pause : ended ? ICONS.replay : ICONS.play;
+    playBtn.innerHTML = icon;
+    playBtn.setAttribute("aria-label", playing ? "Pause" : ended ? "Replay" : "Play");
+    bigPlay.innerHTML = ended ? ICONS.replay : ICONS.play;
+    bigPlay.setAttribute("aria-label", ended ? "Replay" : "Play");
+    stage.classList.toggle("paused", !playing);
+    stage.classList.toggle("ended", ended);
+  }
+
+  function tick(now) {
+    if (playing) {
+      // Clamp the step so a backgrounded tab does not jump ahead when it comes back.
+      var delta = lastTick === null ? 0 : Math.min(100, now - lastTick);
+      playhead = Math.min(total, playhead + delta);
+      if (playhead >= total) { playing = false; updateButtons(); }
+    }
+    lastTick = now;
+    render();
+    requestAnimationFrame(tick);
+  }
+
+  function play() {
+    if (playhead >= total) { playhead = 0; }
+    playing = true;
+    updateButtons();
+  }
+  function pause() { playing = false; updateButtons(); }
+  function toggle() { if (playing) { pause(); } else { play(); } }
+  function seek(ms) { playhead = Math.max(0, Math.min(total, ms)); updateButtons(); render(); }
+  function goToStep(i) { seek(segments[Math.max(0, Math.min(segments.length - 1, i))].start); }
+  function nextStep() {
+    var i = segmentAt(playhead);
+    if (i < segments.length - 1) { goToStep(i + 1); } else { seek(total); pause(); }
+  }
+  function previousStep() {
+    var i = segmentAt(playhead);
+    // Like a music player: the first press restarts the current step, a second goes back one.
+    goToStep(playhead - segments[i].start > 1200 ? i : i - 1);
+  }
+
+  function seekFromPointer(event) {
+    var rect = bar.getBoundingClientRect();
+    seek(clamp01((event.clientX - rect.left) / rect.width) * total);
+  }
+
+  function buildControls() {
+    el("title").textContent = data.title;
+    document.documentElement.style.setProperty("--ratio", String(W / H));
+    var ticks = el("ticks");
+    segments.slice(1).forEach(function (seg) {
+      var mark = document.createElement("div");
+      mark.className = "tick";
+      mark.style.left = (seg.start / total) * 100 + "%";
+      ticks.appendChild(mark);
+    });
+    el("chapters-heading").textContent = chapters.named ? "Chapters" : "Steps";
+    chapters.entries.forEach(function (entry, n) {
+      var li = document.createElement("li");
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "chapter";
+      var num = document.createElement("span"); num.className = "num"; num.textContent = String(n + 1);
+      var label = document.createElement("span"); label.className = "label"; label.textContent = entry.label;
+      var at = document.createElement("span"); at.className = "at"; at.textContent = formatTime(entry.at);
+      button.title = entry.label;
+      button.append(num, label, at);
+      button.addEventListener("click", function () { goToStep(entry.step); play(); });
+      li.appendChild(button);
+      chapterList.appendChild(li);
+      chapterButtons.push({ entry: entry, button: button });
+    });
+
+    playBtn.addEventListener("click", toggle);
+    bigPlay.addEventListener("click", function (event) { event.stopPropagation(); play(); });
+    stage.addEventListener("click", toggle);
+    el("prev").addEventListener("click", previousStep);
+    el("next").addEventListener("click", nextStep);
+    bar.addEventListener("pointerdown", function (event) {
+      bar.setPointerCapture(event.pointerId);
+      bar.classList.add("dragging");
+      seekFromPointer(event);
+    });
+    bar.addEventListener("pointermove", function (event) { if (bar.classList.contains("dragging")) { seekFromPointer(event); } });
+    bar.addEventListener("pointerup", function () { bar.classList.remove("dragging"); });
+    bar.addEventListener("keydown", function (event) {
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        event.stopPropagation();
+        seek(playhead + (event.key === "ArrowRight" ? 5000 : -5000));
+      }
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.altKey || event.ctrlKey || event.metaKey) { return; }
+      var key = event.key;
+      if (key === " " || key === "k") {
+        if (event.target.tagName === "BUTTON" && key === " ") { return; }
+        event.preventDefault(); toggle();
+      } else if (key === "ArrowRight") { event.preventDefault(); nextStep(); }
+      else if (key === "ArrowLeft") { event.preventDefault(); previousStep(); }
+      else if (key === "Home") { event.preventDefault(); seek(0); }
+      else if (key === "End") { event.preventDefault(); seek(total); pause(); }
+    });
+    if (window.ResizeObserver) { new ResizeObserver(render).observe(stage); }
+    window.addEventListener("resize", render);
+  }
+
+  function loadImages() {
+    var names = Object.keys(data.images);
+    return Promise.all(names.map(function (name) {
+      var img = new Image();
+      img.src = data.images[name];
+      images[name] = img;
+      return img.decode ? img.decode().catch(function () {}) : Promise.resolve();
+    }));
+  }
+
+  function setCanvasSize() {
+    var first = images[segments[0].after];
+    var w = first && first.naturalWidth ? first.naturalWidth : W;
+    var h = first && first.naturalHeight ? first.naturalHeight : H;
+    canvas.width = w;
+    canvas.height = h;
+    layer.style.width = W + "px";
+    layer.style.height = H + "px";
+  }
+
+  // Small read-only hook so scripts (and tests) can drive the player and capture a frame.
+  window.walkthrough = {
+    get duration() { return total; },
+    get time() { return playhead; },
+    get playing() { return playing; },
+    get stepCount() { return segments.length; },
+    get ready() { return ready; },
+    play: play, pause: pause, seek: seek, goToStep: goToStep,
+    stepAt: function (ms) { return segmentAt(ms); },
+    cameraFor: cameraFor
+  };
+
+  var ready = false;
+  buildControls();
+  updateButtons();
+  loadImages().then(function () {
+    setCanvasSize();
+    el("loading").remove();
+    ready = true;
+    render();
+    requestAnimationFrame(tick);
+    play();
+  });
+})();
+</script>
+</body>
+</html>
